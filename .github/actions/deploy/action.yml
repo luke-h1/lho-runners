@@ -14,28 +14,25 @@ runs:
   using: composite
   steps:
     - name: Setup Terraform
-      uses: hashicorp/setup-terraform@v3
+      uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
       with:
         terraform_version: "1.9.8"
 
     - name: Configure AWS Credentials
-      uses: aws-actions/configure-aws-credentials@v3
+      uses: aws-actions/configure-aws-credentials@50ac8dd1e1b10d09dac7b8727528b91bed831ac0 # v3.0.2
       with:
         aws-access-key-id: ${{ inputs.aws-key-id }}
         aws-secret-access-key: ${{ inputs.aws-secret-access-key }}
         aws-region: eu-west-2
         mask-aws-account-id: true
 
-    - name: Setup Terraform
-      uses: hashicorp/setup-terraform@v3
-      with:
-        terraform_version: "1.9.8"
-
     - name: Terraform init
       shell: bash
       working-directory: terraform
       run: |
-        terraform init -backend-config="key=vpc/${{ inputs.environment }}.tfstate" -backend-config="bucket=lho-gh-runners-${{ inputs.environment }}-terraform-state" -input=false
+        terraform init -lockfile=readonly -backend-config="key=vpc/${INPUTS_ENVIRONMENT}.tfstate" -backend-config="bucket=lho-gh-runners-${INPUTS_ENVIRONMENT}-terraform-state" -input=false
+      env:
+        INPUTS_ENVIRONMENT: ${{ inputs.environment }}
 
     - name: Terraform fmt -check
       shell: bash

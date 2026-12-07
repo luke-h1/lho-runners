@@ -27,18 +27,18 @@ runs:
   using: composite
   steps:
     - name: Setup Terraform
-      uses: hashicorp/setup-terraform@v3
+      uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
       with:
         terraform_version: ${{ inputs.terraform-version }}
         terraform_wrapper: false
 
     - name: Setup Packer
-      uses: hashicorp/setup-packer@main
+      uses: hashicorp/setup-packer@c3d53c525d422944e50ee27b840746d6522b08de # v3.2.0
       with:
         version: ${{ inputs.packer-version }}
 
     - name: Configure AWS Credentials
-      uses: aws-actions/configure-aws-credentials@v3
+      uses: aws-actions/configure-aws-credentials@50ac8dd1e1b10d09dac7b8727528b91bed831ac0 # v3.0.2
       with:
         aws-access-key-id: ${{ inputs.aws-key-id }}
         aws-secret-access-key: ${{ inputs.aws-secret-access-key }}
@@ -56,13 +56,17 @@ runs:
       shell: bash
       working-directory: terraform
       run: |
-        terraform init -backend-config="key=vpc/${{ inputs.environment }}.tfstate" -backend-config="bucket=lho-gh-runners-${{ inputs.environment }}-terraform-state" -input=false
+        terraform init -lockfile=readonly -backend-config="key=vpc/${INPUTS_ENVIRONMENT}.tfstate" -backend-config="bucket=lho-gh-runners-${INPUTS_ENVIRONMENT}-terraform-state" -input=false
+      env:
+        INPUTS_ENVIRONMENT: ${{ inputs.environment }}
 
     - name: Terraform Refresh
       shell: bash
       working-directory: terraform
       run: |
-        terraform refresh -var="env=${{ inputs.environment }}"
+        terraform refresh -var="env=${INPUTS_ENVIRONMENT}"
+      env:
+        INPUTS_ENVIRONMENT: ${{ inputs.environment }}
 
     - name: Get VPC Configuration
       id: vpc-config
@@ -94,25 +98,29 @@ runs:
     - name: Validate Packer Configuration
       shell: bash
       working-directory: terraform/images
+      env:
+        RUNNER_VERSION: ${{ inputs.runner-version }}
       run: |
         packer validate \
           -var "region=${{ steps.vpc-config.outputs.region }}" \
           -var "subnet_id=${{ steps.vpc-config.outputs.subnet_id }}" \
           -var "security_group_id=${{ steps.vpc-config.outputs.security_group_id }}" \
           -var "associate_public_ip_address=${{ steps.vpc-config.outputs.associate_public_ip }}" \
-          ${{ inputs.runner-version && format('-var "runner_version={0}"', inputs.runner-version) || '' }} \
+          ${RUNNER_VERSION:+-var "runner_version=$RUNNER_VERSION"} \
           github_agent.linux.pkr.hcl
 
     - name: Build AMI
       shell: bash
       working-directory: terraform/images
+      env:
+        RUNNER_VERSION: ${{ inputs.runner-version }}
       run: |
         packer build \
           -var "region=${{ steps.vpc-config.outputs.region }}" \
           -var "subnet_id=${{ steps.vpc-config.outputs.subnet_id }}" \
           -var "security_group_id=${{ steps.vpc-config.outputs.security_group_id }}" \
           -var "associate_public_ip_address=${{ steps.vpc-config.outputs.associate_public_ip }}" \
-          ${{ inputs.runner-version && format('-var "runner_version={0}"', inputs.runner-version) || '' }} \
+          ${RUNNER_VERSION:+-var "runner_version=$RUNNER_VERSION"} \
           github_agent.linux.pkr.hcl
 
     - name: Display AMI Details
@@ -128,7 +136,7 @@ runs:
         fi
 
     - name: Upload Manifest
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
       if: success()
       with:
         name: packer-manifest-${{ inputs.environment }}
